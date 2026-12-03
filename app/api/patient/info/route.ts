@@ -22,5 +22,14 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: '患者情報が見つかりません' }, { status: 404 })
   }
 
-  return Response.json({ patient })
+  // 制御刺激が有効な嗜癖IDを取得
+  const { data: csSettings } = await supabaseAdmin
+    .from('control_stimulus_settings')
+    .select('addiction_id, enabled')
+    .eq('patient_id', user!.id)
+    .eq('enabled', true)
+
+  const controlStimulusEnabled = (csSettings ?? []).length > 0
+
+  return Response.json({ patient, controlStimulusEnabled })
 }

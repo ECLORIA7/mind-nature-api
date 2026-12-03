@@ -18,6 +18,8 @@ type Symptom = {
 type Addiction = { addiction_id: number; behavior_type: string; addictions: { name: string } }
 type AllAddiction = { id: number; name: string }
 type TestItem = { id: number; name: string; type: number; enabled: boolean; attempt_count: number; latest: { score: number; taken_at: string } | null }
+type CsSetting = { addiction_id: number; enabled: boolean; stimulus_phrase: string }
+type CsRecord = { record_date: string; count: number }
 
 export default function PatientDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -27,6 +29,12 @@ export default function PatientDetailPage() {
   const [symptoms, setSymptoms] = useState<Symptom[]>([])
   const [addictions, setAddictions] = useState<Addiction[]>([])
   const [allAddictions, setAllAddictions] = useState<AllAddiction[]>([])
+  const [csSettings, setCsSettings] = useState<CsSetting[]>([])
+  const [csRecords, setCsRecords] = useState<CsRecord[]>([])
+  const [csSelectedAddicId, setCsSelectedAddicId] = useState<number | null>(null)
+  const [csEditPhrase, setCsEditPhrase] = useState('')
+  const [csPhraseEditing, setCsPhraseEditing] = useState<number | null>(null)
+  const [csSaving, setCsSaving] = useState(false)
   const [editing, setEditing] = useState(false)
   const [notes, setNotes] = useState({ counselor_supplement: '', counselor_findings: '', counselor_history: '' })
   const [saving, setSaving] = useState(false)
@@ -84,9 +92,22 @@ export default function PatientDetailPage() {
     loadTests()
   }
 
+  const loadCsSettings = () => {
+    apiFetch(`/counselor/control-stimulus?patient_id=${id}`)
+      .then(r => r.json())
+      .then(d => setCsSettings(d.settings ?? []))
+  }
+
+  const loadCsRecords = (addictionId: number) => {
+    apiFetch(`/counselor/control-stimulus?patient_id=${id}&addiction_id=${addictionId}`)
+      .then(r => r.json())
+      .then(d => setCsRecords(d.records ?? []))
+  }
+
   useEffect(() => {
     loadDetail()
     loadTests()
+    loadCsSettings()
     apiFetch('/addictions').then(r => r.json()).then(d => setAllAddictions(d.addictions ?? []))
     apiFetch(`/patient/fun-events/abstract?patient_id=${id}`)
       .then(r => r.json()).then(d => {
@@ -100,6 +121,32 @@ export default function PatientDetailPage() {
     apiFetch(`/patient/todo?patient_id=${id}`)
       .then(r => r.json()).then(d => setTodos(d.todos ?? []))
   }, [id])
+
+  useEffect(() => {
+    if (csSelectedAddicId !== null) loadCsRecords(csSelectedAddicId)
+  }, [csSelectedAddicId])
+
+  const handleCsToggle = async (addictionId: number, enabled: boolean) => {
+    setCsSaving(true)
+    await apiFetch('/counselor/control-stimulus', {
+      method: 'PATCH',
+      body: JSON.stringify({ patient_id: id, addiction_id: addictionId, enabled }),
+    })
+    loadCsSettings()
+    if (enabled && csSelectedAddicId === null) setCsSelectedAddicId(addictionId)
+    setCsSaving(false)
+  }
+
+  const handleCsSavePhrase = async (addictionId: number) => {
+    setCsSaving(true)
+    await apiFetch('/counselor/control-stimulus', {
+      method: 'PATCH',
+      body: JSON.stringify({ patient_id: id, addiction_id: addictionId, stimulus_phrase: csEditPhrase }),
+    })
+    setCsPhraseEditing(null)
+    loadCsSettings()
+    setCsSaving(false)
+  }
 
   const handleAddTodo = async () => {
     if (!todoInput.trim()) return
@@ -458,6 +505,111 @@ export default function PatientDetailPage() {
               ))}
             </div>
           </>
+        )}
+      </div>
+
+      {/* 制御刺激ステージ管理 */}
+      <div className={styles.section}>
+        <h2 className={styles.sectionTitle}>制御刺激ステージ</h2>
+        {addictions.length === 0 ? (
+          <p style={{ color: '#94a3b8', fontSize: 14 }}>症状カテゴリーを先に登録してください</p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {addictions.map((a) => {
+              const setting = csSettings.find((s) => s.addiction_id === a.addiction_id)
+              const enabled = setting?.enabled ?? false
+              const phrase = setting?.stimulus_phrase ?? '私は今、お酒は、飲めない、大丈夫'
+              return (
+                <div key={a.addiction_id} style={{ background: '#f8fafc', borderRadius: 12, padding: '14px 16px', border: '1px solid #e2e8f0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                    <span style={{ fontWeight: 600, fontSize: 14, color: '#1e293b' }}>{a.addictions.name}</span>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                      <span style={{ fontSize: 13, color: enabled ? '#15803d' : '#94a3b8', fontWeight: 500 }}>
+                        {enabled ? '有効（表示中）' : '無効（非表示）'}
+                      </span>
+                      <div
+                        onClick={() => !csSaving && handleCsToggle(a.addiction_id, !enabled)}
+                        style={{ width: 44, height: 24, borderRadius: 12, background: enabled ? '#15803d' : '#cbd5e1',
+                          position: 'relative', cursor: 'pointer', transition: 'background 0.2s' }}>
+                        <div style={{ position: 'absolute', top: 2, left: enabled ? 22 : 2, width: 20, height: 20,
+                          borderRadius: '50%', background: 'white', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,.2)' }} />
+                      </div>
+                    </label>
+                  </div>
+
+                  {/* 制御刺激フレーズ */}
+                  <div style={{ marginBottom: 8 }}>
+                    <p style={{ fontSize: 11, color: '#94a3b8', margin: '0 0 4px' }}>制御刺激フレーズ</p>
+                    {csPhraseEditing === a.addiction_id ? (
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <input
+                          value={csEditPhrase}
+                          onChange={(e) => setCsEditPhrase(e.target.value)}
+                          style={{ flex: 1, minWidth: 200, padding: '7px 12px', border: '1px solid #3b82f6', borderRadius: 6, fontSize: 14 }}
+                        />
+                        <button
+                          onClick={() => handleCsSavePhrase(a.addiction_id)}
+                          disabled={csSaving}
+                          style={{ padding: '7px 16px', background: '#1e40af', color: 'white', border: 'none', borderRadius: 6, fontSize: 13, cursor: 'pointer' }}
+                        >{csSaving ? '保存中...' : '保存'}</button>
+                        <button
+                          onClick={() => setCsPhraseEditing(null)}
+                          style={{ padding: '7px 12px', background: '#e2e8f0', color: '#374151', border: 'none', borderRadius: 6, fontSize: 13, cursor: 'pointer' }}
+                        >キャンセル</button>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ fontSize: 14, fontWeight: 600, color: '#1e3a8a', flex: 1 }}>{phrase}</span>
+                        <button
+                          onClick={() => { setCsPhraseEditing(a.addiction_id); setCsEditPhrase(phrase) }}
+                          style={{ padding: '5px 12px', background: 'none', border: '1px solid #d1d5db', borderRadius: 6, fontSize: 12, cursor: 'pointer', color: '#64748b' }}
+                        >変更</button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 記録の確認ボタン */}
+                  {enabled && (
+                    <button
+                      onClick={() => setCsSelectedAddicId(csSelectedAddicId === a.addiction_id ? null : a.addiction_id)}
+                      style={{ background: 'none', border: '1px solid #d1d5db', borderRadius: 6, padding: '5px 12px', fontSize: 12, cursor: 'pointer', color: '#64748b' }}
+                    >
+                      {csSelectedAddicId === a.addiction_id ? '▲ 記録を閉じる' : '▼ 記録を確認'}
+                    </button>
+                  )}
+
+                  {/* 記録一覧（直近30件） */}
+                  {csSelectedAddicId === a.addiction_id && csRecords.length > 0 && (
+                    <div style={{ marginTop: 10 }}>
+                      <div style={{ display: 'flex', gap: 24, marginBottom: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 13, color: '#64748b' }}>
+                          累計 <strong>{csRecords.reduce((s, r) => s + r.count, 0)}</strong> 回
+                        </span>
+                        <span style={{ fontSize: 13, color: '#64748b' }}>
+                          記録日数 <strong>{csRecords.length}</strong> 日
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {csRecords.slice(0, 30).map((r) => (
+                          <div key={r.record_date} style={{
+                            background: r.count >= 20 ? '#f0fdf4' : 'white',
+                            border: `1px solid ${r.count >= 20 ? '#86efac' : '#e2e8f0'}`,
+                            borderRadius: 6, padding: '4px 10px', fontSize: 12
+                          }}>
+                            <span style={{ color: '#64748b' }}>{r.record_date.substring(5)}</span>
+                            <span style={{ marginLeft: 6, fontWeight: 700, color: r.count >= 20 ? '#15803d' : '#1e293b' }}>{r.count}回</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {csSelectedAddicId === a.addiction_id && csRecords.length === 0 && (
+                    <p style={{ fontSize: 13, color: '#94a3b8', marginTop: 8 }}>まだ記録がありません</p>
+                  )}
+                </div>
+              )
+            })}
+          </div>
         )}
       </div>
 

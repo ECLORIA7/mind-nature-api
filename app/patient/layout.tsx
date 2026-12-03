@@ -10,6 +10,7 @@ export default function PatientLayout({ children }: { children: React.ReactNode 
   const router = useRouter()
   const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [controlStimulusEnabled, setControlStimulusEnabled] = useState(false)
 
   useEffect(() => {
     const user = getUser()
@@ -17,6 +18,11 @@ export default function PatientLayout({ children }: { children: React.ReactNode 
       router.replace('/login')
     } else if (user.role !== 'patient') {
       router.replace('/counselor/patients')
+    } else {
+      fetch('/api/patient/info', { headers: { 'x-user-id': user.id, 'x-user-role': user.role } })
+        .then((r) => r.json())
+        .then((d) => { if (d.controlStimulusEnabled) setControlStimulusEnabled(true) })
+        .catch(() => {})
     }
   }, [router])
 
@@ -29,6 +35,7 @@ export default function PatientLayout({ children }: { children: React.ReactNode 
 
   const links = [
     { href: '/patient/good-things', label: '良かったこと', active: pathname === '/patient/good-things' },
+    ...(controlStimulusEnabled ? [{ href: '/patient/control-stimulus', label: '制御刺激', active: pathname === '/patient/control-stimulus' }] : []),
     { href: '/patient/behavior', label: '行動の記録', active: pathname.startsWith('/patient/behavior') },
     { href: '/patient/tests', label: 'テスト', active: pathname.startsWith('/patient/tests') },
     { href: '/patient/chat', label: 'チャット', active: pathname === '/patient/chat' },
