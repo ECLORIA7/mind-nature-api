@@ -16,6 +16,7 @@ export default function TeamsPage() {
   const [description, setDescription] = useState('')
   const [saving, setSaving] = useState(false)
   const [editId, setEditId] = useState<number | null>(null)
+  const [saveError, setSaveError] = useState('')
 
   const fetchData = () =>
     apiFetch('/operator/teams')
@@ -28,13 +29,22 @@ export default function TeamsPage() {
   const handleSave = async () => {
     if (!name.trim()) return
     setSaving(true)
-    if (editId) {
-      await apiFetch('/operator/teams', { method: 'PATCH', body: JSON.stringify({ id: editId, name, description }) })
-    } else {
-      await apiFetch('/operator/teams', { method: 'POST', body: JSON.stringify({ name, description }) })
+    setSaveError('')
+    try {
+      const res = editId
+        ? await apiFetch('/operator/teams', { method: 'PATCH', body: JSON.stringify({ id: editId, name, description }) })
+        : await apiFetch('/operator/teams', { method: 'POST', body: JSON.stringify({ name, description }) })
+      const data = await res.json()
+      if (!res.ok) {
+        setSaveError(data.error ?? `エラー (${res.status})`)
+        setSaving(false)
+        return
+      }
+      setName(''); setDescription(''); setShowForm(false); setEditId(null)
+      await fetchData()
+    } catch (e) {
+      setSaveError('通信エラーが発生しました')
     }
-    setName(''); setDescription(''); setShowForm(false); setEditId(null)
-    await fetchData()
     setSaving(false)
   }
 
@@ -60,9 +70,10 @@ export default function TeamsPage() {
           <h2 className={styles.formTitle}>{editId ? 'チームを編集' : '新しいチームを追加'}</h2>
           <input className={styles.input} placeholder="チーム名" value={name} onChange={(e) => setName(e.target.value)} />
           <textarea className={styles.textarea} placeholder="説明（任意）" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
+          {saveError && <p style={{ color: '#ef4444', fontSize: 13, margin: '4px 0' }}>{saveError}</p>}
           <div className={styles.formActions}>
             <button className={styles.saveBtn} onClick={handleSave} disabled={saving}>{saving ? '保存中...' : '保存'}</button>
-            <button className={styles.cancelBtn} onClick={() => { setShowForm(false); setEditId(null) }}>キャンセル</button>
+            <button className={styles.cancelBtn} onClick={() => { setShowForm(false); setEditId(null); setSaveError('') }}>キャンセル</button>
           </div>
         </div>
       )}
