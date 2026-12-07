@@ -120,6 +120,16 @@
   cursor: pointer;
 }
 
+.deleteBtn {
+  background: #fee2e2;
+  color: #dc2626;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 .cardDesc {
   font-size: 14px;
   color: #64748b;

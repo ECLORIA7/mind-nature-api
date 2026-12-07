@@ -52,6 +52,12 @@ export default function TeamsPage() {
     setEditId(t.id); setName(t.name); setDescription(t.description ?? ''); setShowForm(true)
   }
 
+  const handleDelete = async (t: Team) => {
+    if (!confirm(`「${t.name}」を削除しますか？`)) return
+    await apiFetch(`/operator/teams?id=${t.id}`, { method: 'DELETE' })
+    await fetchData()
+  }
+
   const teamCounselors = (teamId: number) => counselors.filter((c) => c.profiles?.hospital_id === teamId)
 
   if (loading) return <p>読み込み中...</p>
@@ -88,6 +94,7 @@ export default function TeamsPage() {
               <div className={styles.cardHeader}>
                 <h2 className={styles.cardName}>{t.name}</h2>
                 <button className={styles.editBtn} onClick={() => startEdit(t)}>編集</button>
+                <button className={styles.deleteBtn} onClick={() => handleDelete(t)}>削除</button>
               </div>
               {t.description && <p className={styles.cardDesc}>{t.description}</p>}
               <div className={styles.cardMeta}>

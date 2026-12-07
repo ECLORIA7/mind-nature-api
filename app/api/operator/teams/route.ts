@@ -55,3 +55,20 @@ export async function PATCH(req: NextRequest) {
 
   return Response.json({ message: '更新しました' })
 }
+
+export async function DELETE(req: NextRequest) {
+  const user = await getAuthUser(req)
+  const authError = requireOperator(user)
+  if (authError) return authError
+
+  const { searchParams } = new URL(req.url)
+  const id = searchParams.get('id')
+
+  if (!id) return Response.json({ error: 'id は必須です' }, { status: 400 })
+
+  const { error } = await supabaseAdmin.from('hospitals').delete().eq('id', Number(id))
+
+  if (error) return Response.json({ error: error.message }, { status: 400 })
+
+  return Response.json({ message: '削除しました' })
+}
