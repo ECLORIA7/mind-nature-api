@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
 
   const { data: teams } = await supabaseAdmin
     .from('hospitals')
-    .select('id, name, description, created_at')
+    .select('id, name, description')
     .order('id')
 
   const { data: counselors } = await supabaseAdmin
